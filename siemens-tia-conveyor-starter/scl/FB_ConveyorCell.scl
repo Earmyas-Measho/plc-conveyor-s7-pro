@@ -1,0 +1,175 @@
+FUNCTION_BLOCK "FB_ConveyorCell"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.2
+(*
+  FB_ConveyorCell — conveyor cell state machine + diagnostics + HMI struct.
+
+  States (#sState / qiState): 0 IDLE, 1 STARTING (3s warning, motor off), 2 RUNNING,
+  3 STOPPING (2s), 4 FAULT.
+
+  Fault IDs: 0 none; 101 E-stop in RUNNING (qCriticalFault); 102 STARTING; 103 STOPPING;
+  104 permissive lost in RUNNING.
+
+  Application safety only — not a certified safety program.
+*)
+
+   VAR_INPUT
+      iEStopOK : Bool;            // TRUE: E-stop chain allows motion (application-level OK)
+      iStartPB : Bool;            // Start / jog request
+      iStopPB : Bool;             // TRUE: stop request active
+      iResetPB : Bool;            // Fault acknowledge (rising edge)
+      iModeAuto : Bool;           // TRUE: Auto; FALSE: Manual (local)
+      iPermissive : Bool;         // External OK (guards, air, drives ready, …)
+      iSensorEntry : Bool;        // Optional; combine with permissives outside this FB if needed
+      iMotorSpeedRaw : Int;       // Raw analog word 0..27648 (motor speed feedback)
+      iCycleTime_us : DInt;       // OB1_PREV_CYCLE [µs] for run-time integration
+   END_VAR
+
+   VAR_OUTPUT
+      qMotor : Bool;              // Contactor / motor command
+      qRunning : Bool;            // Stack light / status: machine running
+      qFault : Bool;              // Fault present (incl. FAULT state)
+      qWarning : Bool;            // STARTING phase / amber stack (siren enable)
+      qCriticalFault : Bool;      // Latched when E-stop during RUNNING (101)
+      qMotorSpeedPct : Real;      // Scaled motor speed 0..100 %
+      qiState : UInt;             // 0..4 — state encoding
+      qstDiagnostics : "ST_Diagnostics";
+      qstHMI : "ST_HMI_Interface";
+   END_VAR
+
+   VAR
+      sState : UInt;              // Current state (0..4)
+      sPrevState : UInt;          // Previous scan state (cycle counting)
+      sPrevStart : Bool;
+      sPrevReset : Bool;
+      sCriticalFault : Bool;      // Latched critical fault (101)
+      sLastFaultID : Int;
+      sCycleCount : DInt;
+      sAccRunSeconds : LReal;     // Integrated RUNNING time [s]
+      sTonStarting : TON;
+      sTonStopping : TON;
+   END_VAR
+
+   VAR_TEMP
+      rStartEdge : Bool;          // Single-scan start pulse
+      rResetEdge : Bool;          // Single-scan reset pulse
+   END_VAR
+
+BEGIN
+   // Edge detection
+   #rStartEdge := #iStartPB AND NOT #sPrevStart;
+   #sPrevStart := #iStartPB;
+
+   #rResetEdge := #iResetPB AND NOT #sPrevReset;
+   #sPrevReset := #iResetPB;
+
+   // Motor speed [%]
+   #qMotorSpeedPct := "FC_Scale_Analog"(iRaw := #iMotorSpeedRaw);
+
+   // E-stop: motion states → FAULT; RUNNING → Critical_Fault + 101
+   IF NOT #iEStopOK THEN
+      CASE #sState OF
+         2: // RUNNING
+            #sState := 4;
+            #sCriticalFault := TRUE;
+            #sLastFaultID := 101;
+         1: // STARTING
+            #sState := 4;
+            #sLastFaultID := 102;
+         3: // STOPPING
+            #sState := 4;
+            #sLastFaultID := 103;
+      ELSE
+         ;
+      END_CASE;
+   END_IF;
+
+   CASE #sState OF
+      (* IDLE *)
+      0:
+         #qMotor := FALSE;
+         #qRunning := FALSE;
+         #qWarning := FALSE;
+         IF #iEStopOK AND #iPermissive AND NOT #iStopPB THEN
+            IF #rStartEdge THEN
+               #sState := 1;
+            END_IF;
+         END_IF;
+
+      (* STARTING *)
+      1:
+         #qMotor := FALSE;
+         #qRunning := FALSE;
+         #qWarning := TRUE;
+         #sTonStarting(IN := TRUE, PT := T#3S);
+         IF #iStopPB OR NOT #iPermissive THEN
+            #sState := 0;
+         ELSIF #sTonStarting.Q THEN
+            #sState := 2;
+         END_IF;
+
+      (* RUNNING *)
+      2:
+         #qMotor := TRUE;
+         #qRunning := TRUE;
+         #qWarning := FALSE;
+         IF NOT #iPermissive THEN
+            #sLastFaultID := 104;
+            #sState := 3;
+         ELSIF #iStopPB THEN
+            #sState := 3;
+         ELSIF NOT #iModeAuto AND NOT #iStartPB THEN
+            // Manual: release start → STOPPING
+            #sState := 3;
+         END_IF;
+
+      (* STOPPING *)
+      3:
+         #qMotor := FALSE;
+         #qRunning := FALSE;
+         #qWarning := FALSE;
+         #sTonStopping(IN := TRUE, PT := T#2S);
+         IF #sTonStopping.Q THEN
+            #sState := 0;
+         END_IF;
+
+      (* FAULT — reset: iEStopOK and rising edge on iResetPB *)
+      4:
+         #qMotor := FALSE;
+         #qRunning := FALSE;
+         #qWarning := FALSE;
+         IF #iEStopOK AND #rResetEdge THEN
+            #sCriticalFault := FALSE;
+            #sLastFaultID := 0;
+            #sState := 0;
+         END_IF;
+
+   ELSE
+      #sState := 0;
+   END_CASE;
+
+   // Run hours (RUNNING), cycle count (STARTING→RUNNING)
+   IF (#sState = 2) AND (#iCycleTime_us > 0) THEN
+      #sAccRunSeconds := #sAccRunSeconds + DINT_TO_LREAL(#iCycleTime_us) / 1.0E6;
+   END_IF;
+
+   IF (#sPrevState = 1) AND (#sState = 2) THEN
+      #sCycleCount := #sCycleCount + 1;
+   END_IF;
+   #sPrevState := #sState;
+
+   #qstDiagnostics.Stat_RunHours := #sAccRunSeconds / LREAL#3600.0;
+   #qstDiagnostics.Stat_CycleCount := #sCycleCount;
+   #qstDiagnostics.Stat_LastFaultID := #sLastFaultID;
+
+   // HMI struct
+   #qstHMI.Running := (#sState = 2);
+   #qstHMI.Fault := (#sState = 4) OR #sCriticalFault;
+   #qstHMI.ManualMode := NOT #iModeAuto;
+   #qstHMI.Warning := #qWarning OR (#sState = 1);
+
+   #qFault := (#sState = 4);
+   #qCriticalFault := #sCriticalFault;
+   #qiState := #sState;
+
+END_FUNCTION_BLOCK

@@ -1,0 +1,7 @@
+TYPE "ST_Diagnostics"
+   STRUCT
+      Stat_RunHours : LReal;      // Accumulated RUNNING time [h]
+      Stat_CycleCount : DInt;     // Completed start cycles (STARTING→RUNNING)
+      Stat_LastFaultID : Int;     // Fault codes: see FB_ConveyorCell
+   END_STRUCT
+END_TYPE

@@ -1,0 +1,8 @@
+TYPE "ST_HMI_Interface"
+   STRUCT
+      Running : Bool;             // TRUE in RUNNING
+      Fault : Bool;               // TRUE in FAULT or latched critical fault
+      ManualMode : Bool;          // TRUE = Manual
+      Warning : Bool;             // STARTING / qWarning
+   END_STRUCT
+END_TYPE

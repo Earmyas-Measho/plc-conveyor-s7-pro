@@ -1,0 +1,15 @@
+Name;Data Type;Logical Address;Comment
+DI_EStopOK;Bool;%I0.0;E-stop chain OK
+DI_StartPB;Bool;%I0.1;Start / jog
+DI_StopPB;Bool;%I0.2;Stop (TRUE = stop active)
+DI_ResetPB;Bool;%I0.3;Fault reset acknowledge
+DI_ModeAuto;Bool;%I0.4;TRUE = Auto
+DI_SensorEntry;Bool;%I0.5;Optional entry sensor
+DI_SensorExit;Bool;%I0.6;Optional exit sensor
+IW_MotorSpeedRaw;Int;%IW64;Motor speed feedback raw (0..27648) — adjust to slot
+OB1_PREV_CYCLE;DInt;;Previous OB1 cycle time [µs] — map to CPU cycle time
+DO_Motor;Bool;%Q0.0;Motor / contactor
+DO_Running;Bool;%Q0.1;Running lamp
+DO_Fault;Bool;%Q0.2;Fault lamp
+DO_Warning;Bool;%Q0.3;Warning / siren (STARTING phase)
+DO_CriticalFault;Bool;%Q0.4;Critical fault latched (E-stop during RUN)

@@ -1,0 +1,18 @@
+FUNCTION "FC_Scale_Analog" : Real
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+// Linear scale: Siemens raw word 0..27648 → 0..100 %
+
+   VAR_INPUT
+      iRaw : Int;                 // Raw A/D (0..27648 typical)
+   END_VAR
+
+BEGIN
+   IF #iRaw <= 0 THEN
+      FC_Scale_Analog := 0.0;
+   ELSIF #iRaw >= 27648 THEN
+      FC_Scale_Analog := 100.0;
+   ELSE
+      FC_Scale_Analog := INT_TO_REAL(#iRaw) * 100.0 / 27648.0;
+   END_IF;
+END_FUNCTION

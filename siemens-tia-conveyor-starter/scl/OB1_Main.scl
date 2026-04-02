@@ -1,0 +1,25 @@
+ORGANIZATION_BLOCK "Main"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.2
+// Cyclic OB — assign tags to FB_ConveyorCell instance DB
+
+BEGIN
+   "FB_ConveyorCell"(
+      iEStopOK := "DI_EStopOK",
+      iStartPB := "DI_StartPB",
+      iStopPB := "DI_StopPB",
+      iResetPB := "DI_ResetPB",
+      iModeAuto := "DI_ModeAuto",
+      iPermissive := TRUE,
+      iSensorEntry := "DI_SensorEntry",
+      iMotorSpeedRaw := "IW_MotorSpeedRaw",
+      iCycleTime_us := "OB1_PREV_CYCLE"
+   );
+
+   "DO_Motor" := "DB_ConveyorCell".qMotor;
+   "DO_Running" := "DB_ConveyorCell".qRunning;
+   "DO_Fault" := "DB_ConveyorCell".qFault;
+   "DO_Warning" := "DB_ConveyorCell".qWarning;
+   "DO_CriticalFault" := "DB_ConveyorCell".qCriticalFault;
+
+END_ORGANIZATION_BLOCK

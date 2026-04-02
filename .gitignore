@@ -1,0 +1,10 @@
+# TIA Portal / STEP 7 archives
+*.ap*
+*.zap*
+*.log
+~$*
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
